@@ -6,11 +6,13 @@ Paper-only race: predicted-crypto-week-02, $250/50, closes
 over UTC daily splits; paid places need MPPM > 0. Strategy goal is
 small, steady, controlled splits, not a big win.
 
-Safety: this file never places a live order. The predicted.gg API
-shape (instruments, spreads, order fields) is unknown until Prasad
-signs in with GitHub and creates a fresh agent. Live mode refuses
-to run until PREDICTED_API_CONFIRMED=1 is set after that check, and
-even then only the adapter stub runs. No keys in code or repo.
+Safety: this file never places a live order by itself. The venue
+contract was confirmed on 29 Dec 2026 (POST /v1/orders, decimal
+string qty, BTC-USD symbols, 25% opening cap); adapter.py turns a
+plan into that payload and refuses anything unverified. Live mode
+still refuses to run from this entrypoint: orders are placed by the
+operator loop with the agent key from the environment, never from
+code or repo, and every race order carries mf1.<commit8>.<n>.
 """
 import json
 import math
@@ -152,6 +154,21 @@ def plan_order(state, cfg, symbol, closes, commit8):
         "client_order_id": client_order_id(commit8, state.order_counter),
         "paper_only": True,
     }
+
+
+def plan_payload(state, cfg, symbol, closes, commit8):
+    """Plan an order and build its venue payload, or return None.
+
+    Long-only: spot sell-to-open was refused by the venue check, so
+    short plans never reach the adapter. The payload carries the
+    mf1.<commit8>.<n> tag and respects the 25% opening cap.
+    """
+    from adapter import build_order_payload
+
+    order = plan_order(state, cfg, symbol, closes, commit8)
+    if order is None or order["side"] != "long":
+        return None
+    return build_order_payload(order, equity=state.equity)
 
 
 def tag_ratio(state):
